@@ -67,6 +67,8 @@ class HidGamepadController(context: Context) {
     val connectedDeviceName: StateFlow<String?> = _connectedDeviceName
 
     private val activeKeys = mutableSetOf<String>()
+    private var joystickX: Int = 0
+    private var joystickY: Int = 0
 
     private val hidCallback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
@@ -172,6 +174,12 @@ class HidGamepadController(context: Context) {
         sendCurrentReport(allMappings)
     }
 
+    fun setJoystick(x: Float, y: Float, allMappings: List<KeyMapping>) {
+        joystickX = (x.coerceIn(-1f, 1f) * 127).toInt()
+        joystickY = (y.coerceIn(-1f, 1f) * 127).toInt()
+        sendCurrentReport(allMappings)
+    }
+
     private fun sendCurrentReport(allMappings: List<KeyMapping>) {
         val profile = hidDevice ?: return
         val host = connectedHost ?: return
@@ -193,6 +201,9 @@ class HidGamepadController(context: Context) {
                 }
             }
         }
+
+        if (joystickX != 0) axisX = joystickX
+        if (joystickY != 0) axisY = joystickY
 
         val report = byteArrayOf(
             buttonsByte.toByte(),
