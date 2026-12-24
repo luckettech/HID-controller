@@ -13,11 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.Executors
 
-/**
- * Azione logica del pulsante sull'app e bit/asse HID a cui è mappata.
- * buttonBit: 0..7 -> corrisponde ai bit 0..7 del byte pulsanti (1 << buttonBit).
- * axisTarget: "NONE", "X_POS", "X_NEG", "Y_POS", "Y_NEG" per mappare un pulsante anche su un asse.
- */
 data class KeyMapping(
     val id: String,
     val label: String,
@@ -26,8 +21,6 @@ data class KeyMapping(
 )
 
 object GamepadHidSpec {
-    // Descrittore HID standard: Gamepad con 8 pulsanti (1 byte) + assi X e Y (2 byte signed -127..127)
-    object GamepadHidSpec {
     val DESCRIPTOR: ByteArray = byteArrayOf(
         0x05, 0x01,
         0x09, 0x05,
@@ -137,13 +130,11 @@ class HidGamepadController(context: Context) {
     private fun registerHidApp() {
         val deviceProfile = hidDevice ?: return
         val sdp = BluetoothHidDeviceAppSdpSettings(
-    "Android Virtual Gamepad",
-    "Customizable BT HID Controller",
-    "Android",
-    BluetoothHidDevice.SUBCLASS1_COMBO,
-    GamepadHidSpec.DESCRIPTOR
-)
-
+            "Android Virtual Gamepad",
+            "Customizable BT HID Controller",
+            "Android",
+            BluetoothHidDevice.SUBCLASS1_COMBO,
+            GamepadHidSpec.DESCRIPTOR
         )
         val qos = BluetoothHidDeviceAppQosSettings(
             BluetoothHidDeviceAppQosSettings.SERVICE_GUARANTEED,
@@ -203,7 +194,6 @@ class HidGamepadController(context: Context) {
             }
         }
 
-        // Report di 3 byte: [buttons, x, y] (senza Report ID perché non definito nel descrittore)
         val report = byteArrayOf(
             buttonsByte.toByte(),
             axisX.toByte(),
