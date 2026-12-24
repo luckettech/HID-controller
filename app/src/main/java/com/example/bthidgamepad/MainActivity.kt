@@ -26,10 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -128,7 +130,6 @@ fun HidGamepadScreen(controller: HidGamepadController) {
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Barra superiore stato + connessione + rimappa
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,7 +278,6 @@ private fun Ps2ControllerLayout(
             .horizontalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Riga superiore: grilletti L2, L1 e R1, R2 + SELECT / START al centro
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -301,7 +301,6 @@ private fun Ps2ControllerLayout(
             }
         }
 
-        // Corpo centrale: D-Pad + L-Stick a sinistra, R-Stick + tasti geometrici PS2 a destra
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -309,7 +308,6 @@ private fun Ps2ControllerLayout(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Sinistra: D-Pad + Levetta Sinistra + L3
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -340,7 +338,6 @@ private fun Ps2ControllerLayout(
                 }
             }
 
-            // Destra: Levetta Destra + R3 + Triangolo / Cerchio / Croce / Quadrato
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -382,6 +379,7 @@ private fun VirtualJoystick(
     onMove: (x: Float, y: Float) -> Unit
 ) {
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val maxRadiusPx = remember(size, knobSize, density) {
         with(density) { ((size - knobSize) / 2).toPx() }
@@ -391,6 +389,7 @@ private fun VirtualJoystick(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
+            .onSizeChanged { boxSize = it }
             .background(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = CircleShape
@@ -398,7 +397,7 @@ private fun VirtualJoystick(
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { startOffset ->
-                        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                        val center = Offset(boxSize.width / 2f, boxSize.height / 2f)
                         val delta = startOffset - center
                         val dist = delta.getDistance()
                         val clamped = if (dist > maxRadiusPx && dist > 0f) {
@@ -507,4 +506,7 @@ private fun MappingEditorCard(
                 Button(
                     onClick = {
                         val idx = AXIS_OPTIONS.indexOf(mapping.axisTarget)
-                  
+                        val next = AXIS_OPTIONS[(idx + 1) % AXIS_OPTIONS.size]
+                        onChangeAxis(next)
+                    },
+                    contentPadding = PaddingValues(hori
