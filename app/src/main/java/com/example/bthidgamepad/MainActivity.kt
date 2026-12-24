@@ -12,10 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +33,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-private val AXIS_OPTIONS = listOf("NONE", "X_NEG", "X_POS", "Y_NEG", "Y_POS")
+private val AXIS_OPTIONS = listOf(
+    "NONE",
+    "X_NEG", "X_POS",
+    "Y_NEG", "Y_POS",
+    "Z_NEG", "Z_POS",
+    "RZ_NEG", "RZ_POS"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,14 +68,22 @@ fun HidGamepadScreen(controller: HidGamepadController) {
     var mappings by remember {
         mutableStateOf(
             listOf(
-                KeyMapping("up", "SU", buttonBit = 0, axisTarget = "Y_NEG"),
-                KeyMapping("down", "GIÙ", buttonBit = 1, axisTarget = "Y_POS"),
-                KeyMapping("left", "SIN", buttonBit = 2, axisTarget = "X_NEG"),
-                KeyMapping("right", "DES", buttonBit = 3, axisTarget = "X_POS"),
-                KeyMapping("a", "A", buttonBit = 4, axisTarget = "NONE"),
-                KeyMapping("b", "B", buttonBit = 5, axisTarget = "NONE"),
-                KeyMapping("x", "X", buttonBit = 6, axisTarget = "NONE"),
-                KeyMapping("y", "Y", buttonBit = 7, axisTarget = "NONE")
+                KeyMapping("cross", "✕", buttonBit = 0),
+                KeyMapping("circle", "○", buttonBit = 1),
+                KeyMapping("square", "□", buttonBit = 2),
+                KeyMapping("triangle", "△", buttonBit = 3),
+                KeyMapping("l1", "L1", buttonBit = 4),
+                KeyMapping("r1", "R1", buttonBit = 5),
+                KeyMapping("l2", "L2", buttonBit = 6),
+                KeyMapping("r2", "R2", buttonBit = 7),
+                KeyMapping("select", "SEL", buttonBit = 8),
+                KeyMapping("start", "STA", buttonBit = 9),
+                KeyMapping("l3", "L3", buttonBit = 10),
+                KeyMapping("r3", "R3", buttonBit = 11),
+                KeyMapping("d_up", "↑", buttonBit = 12, axisTarget = "Y_NEG"),
+                KeyMapping("d_down", "↓", buttonBit = 13, axisTarget = "Y_POS"),
+                KeyMapping("d_left", "←", buttonBit = 14, axisTarget = "X_NEG"),
+                KeyMapping("d_right", "→", buttonBit = 15, axisTarget = "X_POS")
             )
         )
     }
@@ -108,37 +125,38 @@ fun HidGamepadScreen(controller: HidGamepadController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Barra superiore stato + connessione + rimappa
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(status, style = MaterialTheme.typography.titleSmall)
+                Text(status, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 if (connectedDeviceName != null) {
-                    Text(
-                        "Host: $connectedDeviceName",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text("Host: $connectedDeviceName", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (connectedDeviceName != null) {
                     OutlinedButton(
                         onClick = { controller.disconnectHost() },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("Esci")
+                        Text("Esci", style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 FilledTonalButton(
                     onClick = { remapMode = !remapMode },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text(if (remapMode) "Controller" else "Rimappa")
+                    Text(
+                        if (remapMode) "Controller" else "Rimappa",
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
             }
         }
@@ -146,23 +164,26 @@ fun HidGamepadScreen(controller: HidGamepadController) {
         if (connectedDeviceName == null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("Dispositivi associati", style = MaterialTheme.typography.labelLarge)
+                Text("Host associati", style = MaterialTheme.typography.labelMedium)
                 Button(
                     onClick = {
                         bondedDevices = controller.getBondedDevices()
                         showDevices = true
                     },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text("Aggiorna")
+                    Text("Aggiorna", style = MaterialTheme.typography.labelSmall)
                 }
                 OutlinedButton(
                     onClick = { showDevices = !showDevices },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text(if (showDevices) "Nascondi" else "Mostra")
+                    Text(
+                        if (showDevices) "Nascondi" else "Mostra",
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
 
@@ -170,16 +191,17 @@ fun HidGamepadScreen(controller: HidGamepadController) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .heightIn(max = 76.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(bondedDevices, key = { it.address }) { device ->
                         val title = "${device.name ?: "Dispositivo"} (${device.address})"
                         OutlinedButton(
                             onClick = { controller.connectToHost(device) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text(title)
+                            Text(title, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                     }
                 }
@@ -191,7 +213,7 @@ fun HidGamepadScreen(controller: HidGamepadController) {
         if (remapMode) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(mappings, key = { it.id }) { item ->
                     MappingEditorCard(
@@ -210,14 +232,11 @@ fun HidGamepadScreen(controller: HidGamepadController) {
                 }
             }
         } else {
-            GamepadControllerView(
+            Ps2ControllerLayout(
                 byId = byId,
-                onJoystickMove = { x, y ->
-                    controller.setJoystick(x, y, mappings)
-                },
-                onPressChanged = { mapping, pressed ->
-                    controller.setKeyState(mapping, pressed, mappings)
-                },
+                onLeftStickMove = { x, y -> controller.setLeftStick(x, y, mappings) },
+                onRightStickMove = { x, y -> controller.setRightStick(x, y, mappings) },
+                onPressChanged = { mapping, pressed -> controller.setKeyState(mapping, pressed, mappings) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -225,41 +244,132 @@ fun HidGamepadScreen(controller: HidGamepadController) {
 }
 
 @Composable
-private fun GamepadControllerView(
+private fun Ps2ControllerLayout(
     byId: Map<String, KeyMapping>,
-    onJoystickMove: (Float, Float) -> Unit,
+    onLeftStickMove: (Float, Float) -> Unit,
+    onRightStickMove: (Float, Float) -> Unit,
     onPressChanged: (KeyMapping, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val a = byId["a"]
-    val b = byId["b"]
-    val x = byId["x"]
-    val y = byId["y"]
+    val cross = byId["cross"]
+    val circle = byId["circle"]
+    val square = byId["square"]
+    val triangle = byId["triangle"]
 
-    Row(
+    val l1 = byId["l1"]
+    val r1 = byId["r1"]
+    val l2 = byId["l2"]
+    val r2 = byId["r2"]
+
+    val select = byId["select"]
+    val start = byId["start"]
+    val l3 = byId["l3"]
+    val r3 = byId["r3"]
+
+    val dUp = byId["d_up"]
+    val dDown = byId["d_down"]
+    val dLeft = byId["d_left"]
+    val dRight = byId["d_right"]
+
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .horizontalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        VirtualJoystick(
-            size = 156.dp,
-            knobSize = 58.dp,
-            onMove = onJoystickMove
-        )
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // Riga superiore: grilletti L2, L1 e R1, R2 + SELECT / START al centro
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            y?.let { PadHoldButton(it, onPressChanged, Modifier.size(64.dp), CircleShape) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                x?.let { PadHoldButton(it, onPressChanged, Modifier.size(64.dp), CircleShape) }
-                Spacer(modifier = Modifier.size(64.dp))
-                b?.let { PadHoldButton(it, onPressChanged, Modifier.size(64.dp), CircleShape) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                l2?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 54.dp, height = 38.dp), RoundedCornerShape(10.dp)) }
+                l1?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 54.dp, height = 38.dp), RoundedCornerShape(10.dp)) }
             }
-            a?.let { PadHoldButton(it, onPressChanged, Modifier.size(64.dp), CircleShape) }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                select?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 52.dp, height = 32.dp), RoundedCornerShape(16.dp)) }
+                start?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 52.dp, height = 32.dp), RoundedCornerShape(16.dp)) }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                r1?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 54.dp, height = 38.dp), RoundedCornerShape(10.dp)) }
+                r2?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 54.dp, height = 38.dp), RoundedCornerShape(10.dp)) }
+            }
+        }
+
+        // Corpo centrale: D-Pad + L-Stick a sinistra, R-Stick + tasti geometrici PS2 a destra
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Sinistra: D-Pad + Levetta Sinistra + L3
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    dUp?.let { PadHoldButton(it, onPressChanged, Modifier.size(46.dp), RoundedCornerShape(8.dp)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        dLeft?.let { PadHoldButton(it, onPressChanged, Modifier.size(46.dp), RoundedCornerShape(8.dp)) }
+                        Spacer(modifier = Modifier.size(46.dp))
+                        dRight?.let { PadHoldButton(it, onPressChanged, Modifier.size(46.dp), RoundedCornerShape(8.dp)) }
+                    }
+                    dDown?.let { PadHoldButton(it, onPressChanged, Modifier.size(46.dp), RoundedCornerShape(8.dp)) }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    VirtualJoystick(
+                        size = 122.dp,
+                        knobSize = 46.dp,
+                        onMove = onLeftStickMove
+                    )
+                    l3?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 48.dp, height = 30.dp), RoundedCornerShape(8.dp)) }
+                }
+            }
+
+            // Destra: Levetta Destra + R3 + Triangolo / Cerchio / Croce / Quadrato
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    VirtualJoystick(
+                        size = 122.dp,
+                        knobSize = 46.dp,
+                        onMove = onRightStickMove
+                    )
+                    r3?.let { PadHoldButton(it, onPressChanged, Modifier.size(width = 48.dp, height = 30.dp), RoundedCornerShape(8.dp)) }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    triangle?.let { PadHoldButton(it, onPressChanged, Modifier.size(48.dp), CircleShape) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        square?.let { PadHoldButton(it, onPressChanged, Modifier.size(48.dp), CircleShape) }
+                        Spacer(modifier = Modifier.size(48.dp))
+                        circle?.let { PadHoldButton(it, onPressChanged, Modifier.size(48.dp), CircleShape) }
+                    }
+                    cross?.let { PadHoldButton(it, onPressChanged, Modifier.size(48.dp), CircleShape) }
+                }
+            }
         }
     }
 }
@@ -267,8 +377,8 @@ private fun GamepadControllerView(
 @Composable
 private fun VirtualJoystick(
     modifier: Modifier = Modifier,
-    size: Dp = 156.dp,
-    knobSize: Dp = 58.dp,
+    size: Dp = 122.dp,
+    knobSize: Dp = 46.dp,
     onMove: (x: Float, y: Float) -> Unit
 ) {
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -361,7 +471,7 @@ private fun PadHoldButton(
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = mapping.label,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleSmall
             )
         }
     }
@@ -377,7 +487,7 @@ private fun MappingEditorCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -388,7 +498,7 @@ private fun MappingEditorCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
-                    onClick = { onChangeBit((mapping.buttonBit + 1) % 8) },
+                    onClick = { onChangeBit((mapping.buttonBit + 1) % 16) },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text("B${mapping.buttonBit + 1}")
@@ -397,14 +507,4 @@ private fun MappingEditorCard(
                 Button(
                     onClick = {
                         val idx = AXIS_OPTIONS.indexOf(mapping.axisTarget)
-                        val next = AXIS_OPTIONS[(idx + 1) % AXIS_OPTIONS.size]
-                        onChangeAxis(next)
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(mapping.axisTarget)
-                }
-            }
-        }
-    }
-}
+                  
