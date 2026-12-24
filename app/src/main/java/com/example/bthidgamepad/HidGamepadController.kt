@@ -21,30 +21,38 @@ data class KeyMapping(
 )
 
 object GamepadHidSpec {
+    // 16 pulsanti (2 byte) + 4 assi: X (0x30), Y (0x31), Z (0x32), Rz (0x35)
     val DESCRIPTOR: ByteArray = byteArrayOf(
-        0x05, 0x01,
-        0x09, 0x05,
-        0xA1.toByte(), 0x01,
-        0x05, 0x09,
-        0x19, 0x01,
-        0x29, 0x08,
-        0x15, 0x00,
-        0x25, 0x01,
-        0x95.toByte(), 0x08,
-        0x75, 0x01,
-        0x81.toByte(), 0x02,
-        0x05, 0x01,
-        0x09, 0x01,
-        0xA1.toByte(), 0x00,
-        0x09, 0x30,
-        0x09, 0x31,
-        0x15, 0x81.toByte(),
-        0x25, 0x7F,
-        0x75, 0x08,
-        0x95.toByte(), 0x02,
-        0x81.toByte(), 0x02,
-        0xC0.toByte(),
-        0xC0.toByte()
+        0x05, 0x01,        // Usage Page (Generic Desktop)
+        0x09, 0x05,        // Usage (Game Pad)
+        0xA1.toByte(), 0x01, // Collection (Application)
+
+        // 16 pulsanti (1 bit ciascuno = 2 byte)
+        0x05, 0x09,        // Usage Page (Button)
+        0x19, 0x01,        // Usage Minimum (Button 1)
+        0x29, 0x10,        // Usage Maximum (Button 16)
+        0x15, 0x00,        // Logical Minimum (0)
+        0x25, 0x01,        // Logical Maximum (1)
+        0x75, 0x01,        // Report Size (1)
+        0x95.toByte(), 0x10, // Report Count (16)
+        0x81.toByte(), 0x02, // Input (Data, Variable, Absolute)
+
+        // 4 assi a 8 bit con segno (-127..127 = 4 byte)
+        0x05, 0x01,        // Usage Page (Generic Desktop)
+        0x09, 0x01,        // Usage (Pointer)
+        0xA1.toByte(), 0x00, // Collection (Physical)
+        0x09, 0x30,        // Usage (X)
+        0x09, 0x31,        // Usage (Y)
+        0x09, 0x32,        // Usage (Z)
+        0x09, 0x35,        // Usage (Rz)
+        0x15, 0x81.toByte(), // Logical Minimum (-127)
+        0x25, 0x7F,        // Logical Maximum (127)
+        0x75, 0x08,        // Report Size (8)
+        0x95.toByte(), 0x04, // Report Count (4)
+        0x81.toByte(), 0x02, // Input (Data, Variable, Absolute)
+        0xC0.toByte(),     // End Collection
+
+        0xC0.toByte()      // End Collection
     )
 }
 
@@ -67,8 +75,10 @@ class HidGamepadController(context: Context) {
     val connectedDeviceName: StateFlow<String?> = _connectedDeviceName
 
     private val activeKeys = mutableSetOf<String>()
-    private var joystickX: Int = 0
-    private var joystickY: Int = 0
+    private var leftStickX: Int = 0
+    private var leftStickY: Int = 0
+    private var rightStickX: Int = 0
+    private var rightStickY: Int = 0
 
     private val hidCallback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
@@ -132,8 +142,8 @@ class HidGamepadController(context: Context) {
     private fun registerHidApp() {
         val deviceProfile = hidDevice ?: return
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "Android Virtual Gamepad",
-            "Customizable BT HID Controller",
+            "Android PS2 Virtual Pad",
+            "DualShock-style BT HID Controller",
             "Android",
             BluetoothHidDevice.SUBCLASS1_COMBO,
             GamepadHidSpec.DESCRIPTOR
@@ -174,9 +184,15 @@ class HidGamepadController(context: Context) {
         sendCurrentReport(allMappings)
     }
 
-    fun setJoystick(x: Float, y: Float, allMappings: List<KeyMapping>) {
-        joystickX = (x.coerceIn(-1f, 1f) * 127).toInt()
-        joystickY = (y.coerceIn(-1f, 1f) * 127).toInt()
+    fun setLeftStick(x: Float, y: Float, allMappings: List<KeyMapping>) {
+        leftStickX = (x.coerceIn(-1f, 1f) * 127).toInt()
+        leftStickY = (y.coerceIn(-1f, 1f) * 127).toInt()
+        sendCurrentReport(allMappings)
+    }
+
+    fun setRightStick(x: Float, y: Float, allMappings: List<KeyMapping>) {
+        rightStickX = (x.coerceIn(-1f, 1f) * 127).toInt()
+        rightStickY = (y.coerceIn(-1f, 1f) * 127).toInt()
         sendCurrentReport(allMappings)
     }
 
@@ -184,31 +200,45 @@ class HidGamepadController(context: Context) {
         val profile = hidDevice ?: return
         val host = connectedHost ?: return
 
-        var buttonsByte = 0
+        var buttonsMask = 0
         var axisX = 0
         var axisY = 0
+        var axisZ = 0
+        var axisRz = 0
 
         for (m in allMappings) {
             if (m.id in activeKeys) {
-                if (m.buttonBit in 0..7) {
-                    buttonsByte = buttonsByte or (1 shl m.buttonBit)
+                if (m.buttonBit in 0..15) {
+                    buttonsMask = buttonsMask or (1 shl m.buttonBit)
                 }
                 when (m.axisTarget) {
                     "X_POS" -> axisX = 127
                     "X_NEG" -> axisX = -127
                     "Y_POS" -> axisY = 127
                     "Y_NEG" -> axisY = -127
+                    "Z_POS" -> axisZ = 127
+                    "Z_NEG" -> axisZ = -127
+                    "RZ_POS" -> axisRz = 127
+                    "RZ_NEG" -> axisRz = -127
                 }
             }
         }
 
-        if (joystickX != 0) axisX = joystickX
-        if (joystickY != 0) axisY = joystickY
+        if (leftStickX != 0) axisX = leftStickX
+        if (leftStickY != 0) axisY = leftStickY
+        if (rightStickX != 0) axisZ = rightStickX
+        if (rightStickY != 0) axisRz = rightStickY
+
+        val btnLow = (buttonsMask and 0xFF).toByte()
+        val btnHigh = ((buttonsMask shr 8) and 0xFF).toByte()
 
         val report = byteArrayOf(
-            buttonsByte.toByte(),
+            btnLow,
+            btnHigh,
             axisX.toByte(),
-            axisY.toByte()
+            axisY.toByte(),
+            axisZ.toByte(),
+            axisRz.toByte()
         )
         profile.sendReport(host, 0, report)
     }
