@@ -27,30 +27,31 @@ data class KeyMapping(
 
 object GamepadHidSpec {
     // Descrittore HID standard: Gamepad con 8 pulsanti (1 byte) + assi X e Y (2 byte signed -127..127)
+    object GamepadHidSpec {
     val DESCRIPTOR: ByteArray = byteArrayOf(
-        0x05, 0x01,       // Usage Page (Generic Desktop)
-        0x09, 0x05,       // Usage (Game Pad)
-        0xA1.toByte(), 0x01, // Collection (Application)
-        0x05, 0x09,       //   Usage Page (Button)
-        0x19, 0x01,       //   Usage Minimum (Button 1)
-        0x29, 0x08,       //   Usage Maximum (Button 8)
-        0x15, 0x00,       //   Logical Minimum (0)
-        0x25, 0x01,       //   Logical Maximum (1)
-        0x95.toByte(), 0x08, //   Report Count (8)
-        0x75, 0x01,       //   Report Size (1 bit)
-        0x81.toByte(), 0x02, //   Input (Data, Variable, Absolute) -> 1 byte pulsanti
-        0x05, 0x01,       //   Usage Page (Generic Desktop)
-        0x09, 0x01,       //   Usage (Pointer)
-        0xA1.toByte(), 0x00, //   Collection (Physical)
-        0x09, 0x30,       //     Usage (X)
-        0x09, 0x31,       //     Usage (Y)
-        0x15, 0x81.toByte(), //    Logical Minimum (-127)
-        0x25, 0x7F,       //     Logical Maximum (127)
-        0x75, 0x08,       //     Report Size (8 bits)
-        0x95.toByte(), 0x02, //     Report Count (2 assi)
-        0x81.toByte(), 0x02, //     Input (Data, Variable, Absolute, No Wrap)
-        0xC0,             //   End Collection
-        0xC0              // End Collection
+        0x05, 0x01,
+        0x09, 0x05,
+        0xA1.toByte(), 0x01,
+        0x05, 0x09,
+        0x19, 0x01,
+        0x29, 0x08,
+        0x15, 0x00,
+        0x25, 0x01,
+        0x95.toByte(), 0x08,
+        0x75, 0x01,
+        0x81.toByte(), 0x02,
+        0x05, 0x01,
+        0x09, 0x01,
+        0xA1.toByte(), 0x00,
+        0x09, 0x30,
+        0x09, 0x31,
+        0x15, 0x81.toByte(),
+        0x25, 0x7F,
+        0x75, 0x08,
+        0x95.toByte(), 0x02,
+        0x81.toByte(), 0x02,
+        0xC0.toByte(),
+        0xC0.toByte()
     )
 }
 
@@ -136,11 +137,13 @@ class HidGamepadController(context: Context) {
     private fun registerHidApp() {
         val deviceProfile = hidDevice ?: return
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "Android Virtual Gamepad",
-            "Customizable BT HID Controller",
-            "Android",
-            BluetoothHidDevice.SUBCLASS1_GAMEPAD,
-            GamepadHidSpec.DESCRIPTOR
+    "Android Virtual Gamepad",
+    "Customizable BT HID Controller",
+    "Android",
+    BluetoothHidDevice.SUBCLASS1_COMBO,
+    GamepadHidSpec.DESCRIPTOR
+)
+
         )
         val qos = BluetoothHidDeviceAppQosSettings(
             BluetoothHidDeviceAppQosSettings.SERVICE_GUARANTEED,
