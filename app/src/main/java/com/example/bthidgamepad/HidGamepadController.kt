@@ -11,6 +11,9 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.util.concurrent.Executors
 
 data class KeyMapping(
@@ -21,38 +24,32 @@ data class KeyMapping(
 )
 
 object GamepadHidSpec {
-    // 16 pulsanti (2 byte) + 4 assi: X (0x30), Y (0x31), Z (0x32), Rz (0x35)
     val DESCRIPTOR: ByteArray = byteArrayOf(
-        0x05, 0x01,        // Usage Page (Generic Desktop)
-        0x09, 0x05,        // Usage (Game Pad)
-        0xA1.toByte(), 0x01, // Collection (Application)
-
-        // 16 pulsanti (1 bit ciascuno = 2 byte)
-        0x05, 0x09,        // Usage Page (Button)
-        0x19, 0x01,        // Usage Minimum (Button 1)
-        0x29, 0x10,        // Usage Maximum (Button 16)
-        0x15, 0x00,        // Logical Minimum (0)
-        0x25, 0x01,        // Logical Maximum (1)
-        0x75, 0x01,        // Report Size (1)
-        0x95.toByte(), 0x10, // Report Count (16)
-        0x81.toByte(), 0x02, // Input (Data, Variable, Absolute)
-
-        // 4 assi a 8 bit con segno (-127..127 = 4 byte)
-        0x05, 0x01,        // Usage Page (Generic Desktop)
-        0x09, 0x01,        // Usage (Pointer)
-        0xA1.toByte(), 0x00, // Collection (Physical)
-        0x09, 0x30,        // Usage (X)
-        0x09, 0x31,        // Usage (Y)
-        0x09, 0x32,        // Usage (Z)
-        0x09, 0x35,        // Usage (Rz)
-        0x15, 0x81.toByte(), // Logical Minimum (-127)
-        0x25, 0x7F,        // Logical Maximum (127)
-        0x75, 0x08,        // Report Size (8)
-        0x95.toByte(), 0x04, // Report Count (4)
-        0x81.toByte(), 0x02, // Input (Data, Variable, Absolute)
-        0xC0.toByte(),     // End Collection
-
-        0xC0.toByte()      // End Collection
+        0x05, 0x01,
+        0x09, 0x05,
+        0xA1.toByte(), 0x01,
+        0x05, 0x09,
+        0x19, 0x01,
+        0x29, 0x10,
+        0x15, 0x00,
+        0x25, 0x01,
+        0x75, 0x01,
+        0x95.toByte(), 0x10,
+        0x81.toByte(), 0x02,
+        0x05, 0x01,
+        0x09, 0x01,
+        0xA1.toByte(), 0x00,
+        0x09, 0x30,
+        0x09, 0x31,
+        0x09, 0x32,
+        0x09, 0x35,
+        0x15, 0x81.toByte(),
+        0x25, 0x7F,
+        0x75, 0x08,
+        0x95.toByte(), 0x04,
+        0x81.toByte(), 0x02,
+        0xC0.toByte(),
+        0xC0.toByte()
     )
 }
 
@@ -68,7 +65,11 @@ class HidGamepadController(context: Context) {
     private var connectedHost: BluetoothDevice? = null
     private var isAppRegistered = false
 
-    private val _status = MutableStateFlow("Inizializzazione HID...")
+    private var udpEnabled: Boolean = true
+    private var udpHostIp: String = ""
+    private var udpPort: Int = 5555
+
+    private val _status = MutableStateFlow("Pronto (Wi-Fi UDP)")
     val status: StateFlow<String> = _status
 
     private val _connectedDeviceName = MutableStateFlow<String?>(null)
@@ -83,11 +84,6 @@ class HidGamepadController(context: Context) {
     private val hidCallback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
             isAppRegistered = registered
-            _status.value = if (registered) {
-                "HID registrato: associa/connetti il dispositivo host"
-            } else {
-                "Profilo HID non registrato"
-            }
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice?, state: Int) {
@@ -102,7 +98,6 @@ class HidGamepadController(context: Context) {
                         connectedHost = null
                         _connectedDeviceName.value = null
                     }
-                    _status.value = "Disconnesso dall'host"
                 }
             }
         }
@@ -121,21 +116,30 @@ class HidGamepadController(context: Context) {
                 isAppRegistered = false
                 hidDevice = null
                 connectedHost = null
-                _connectedDeviceName.value = null
-                _status.value = "Servizio HID disconnesso"
             }
         }
     }
 
-    fun initProxy(context: Context) {
-        val btAdapter = adapter
-        if (btAdapter == null) {
-            _status.value = "Bluetooth non supportato"
-            return
+    fun configureUdp(enabled: Boolean, hostIp: String, port: Int = 5555) {
+        udpEnabled = enabled
+        udpHostIp = hostIp.trim()
+        udpPort = port
+        if (udpEnabled) {
+            if (udpHostIp.isBlank()) {
+                _status.value = "Inserisci l'IP dell'altro dispositivo"
+            } else {
+                _status.value = "UDP attivo verso $udpHostIp:$udpPort"
+            }
+        } else {
+            _status.value = "Modalità BT HID"
         }
-        val ok = btAdapter.getProfileProxy(context.applicationContext, profileListener, BluetoothProfile.HID_DEVICE)
-        if (!ok) {
-            _status.value = "Profilo HID_DEVICE non disponibile su questo dispositivo"
+    }
+
+    fun initProxy(context: Context) {
+        val btAdapter = adapter ?: return
+        try {
+            btAdapter.getProfileProxy(context.applicationContext, profileListener, BluetoothProfile.HID_DEVICE)
+        } catch (_: Exception) {
         }
     }
 
@@ -143,7 +147,7 @@ class HidGamepadController(context: Context) {
         val deviceProfile = hidDevice ?: return
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "Android PS2 Virtual Pad",
-            "DualShock-style BT HID Controller",
+            "DualShock-style Controller",
             "Android",
             BluetoothHidDevice.SUBCLASS1_COMBO,
             GamepadHidSpec.DESCRIPTOR
@@ -152,9 +156,9 @@ class HidGamepadController(context: Context) {
             BluetoothHidDeviceAppQosSettings.SERVICE_GUARANTEED,
             200, 2, 200, 2, 10000
         )
-        val registered = deviceProfile.registerApp(sdp, qos, qos, executor, hidCallback)
-        if (!registered) {
-            _status.value = "Impossibile registrare l'app HID (supporto limitato o in uso)"
+        try {
+            deviceProfile.registerApp(sdp, qos, qos, executor, hidCallback)
+        } catch (_: Exception) {
         }
     }
 
@@ -166,7 +170,6 @@ class HidGamepadController(context: Context) {
         if (!isAppRegistered) {
             registerHidApp()
         }
-        _status.value = "Connessione HID a ${device.name ?: device.address}..."
         profile.connect(device)
     }
 
@@ -197,9 +200,6 @@ class HidGamepadController(context: Context) {
     }
 
     private fun sendCurrentReport(allMappings: List<KeyMapping>) {
-        val profile = hidDevice ?: return
-        val host = connectedHost ?: return
-
         var buttonsMask = 0
         var axisX = 0
         var axisY = 0
@@ -240,7 +240,34 @@ class HidGamepadController(context: Context) {
             axisZ.toByte(),
             axisRz.toByte()
         )
-        profile.sendReport(host, 0, report)
+
+        if (udpEnabled && udpHostIp.isNotBlank()) {
+            sendUdpPacket(udpHostIp, udpPort, report)
+        }
+
+        val profile = hidDevice
+        val host = connectedHost
+        if (profile != null && host != null) {
+            try {
+                profile.sendReport(host, 0, report)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun sendUdpPacket(hostIp: String, port: Int, payload: ByteArray) {
+        executor.execute {
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket()
+                val address = InetAddress.getByName(hostIp)
+                val packet = DatagramPacket(payload, payload.size, address, port)
+                socket.send(packet)
+            } catch (_: Exception) {
+            } finally {
+                socket?.close()
+            }
+        }
     }
 
     fun release(context: Context) {
