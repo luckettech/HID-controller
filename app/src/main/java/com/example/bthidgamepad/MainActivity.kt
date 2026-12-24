@@ -1,14 +1,9 @@
 package com.example.bthidgamepad
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothDevice
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,10 +56,11 @@ class MainActivity : ComponentActivity() {
 fun HidGamepadScreen(controller: HidGamepadController) {
     val context = LocalContext.current
     val status by controller.status.collectAsState()
-    val connectedDeviceName by controller.connectedDeviceName.collectAsState()
 
-    var bondedDevices by remember { mutableStateOf<List<BluetoothDevice>>(emptyList()) }
-    var showDevices by remember { mutableStateOf(true) }
+    var hostIp by remember { mutableStateOf("192.168.43.1") }
+    var portText by remember { mutableStateOf("5555") }
+    var udpEnabled by remember { mutableStateOf(true) }
+    var showNetBar by remember { mutableStateOf(true) }
     var remapMode by remember { mutableStateOf(false) }
 
     var mappings by remember {
@@ -92,32 +88,9 @@ fun HidGamepadScreen(controller: HidGamepadController) {
 
     val byId = remember(mappings) { mappings.associateBy { it.id } }
 
-    val permissions = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(
-                Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.BLUETOOTH_SCAN
-            )
-        } else {
-            arrayOf(
-                Manifest.permission.BLUETOOTH,
-                Manifest.permission.BLUETOOTH_ADMIN,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            )
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grantedMap ->
-        if (grantedMap.values.all { it }) {
-            controller.initProxy(context)
-            bondedDevices = controller.getBondedDevices()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        permissionLauncher.launch(permissions)
+    LaunchedEffect(udpEnabled, hostIp, portText) {
+        val port = portText.toIntOrNull() ?: 5555
+        controller.configureUdp(udpEnabled, hostIp, port)
     }
 
     DisposableEffect(Unit) {
@@ -135,20 +108,21 @@ fun HidGamepadScreen(controller: HidGamepadController) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(status, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                if (connectedDeviceName != null) {
-                    Text("Host: $connectedDeviceName", style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (connectedDeviceName != null) {
-                    OutlinedButton(
-                        onClick = { controller.disconnectHost() },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text("Esci", style = MaterialTheme.typography.labelMedium)
-                    }
+                OutlinedButton(
+                    onClick = { showNetBar = !showNetBar },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        if (showNetBar) "Nascondi IP" else "IP",
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
                 FilledTonalButton(
                     onClick = { remapMode = !remapMode },
@@ -162,49 +136,31 @@ fun HidGamepadScreen(controller: HidGamepadController) {
             }
         }
 
-        if (connectedDeviceName == null) {
+        if (showNetBar) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Host associati", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = hostIp,
+                    onValueChange = { hostIp = it },
+                    label = { Text("IP Host") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = portText,
+                    onValueChange = { portText = it },
+                    label = { Text("Porta") },
+                    singleLine = true,
+                    modifier = Modifier.width(86.dp)
+                )
                 Button(
-                    onClick = {
-                        bondedDevices = controller.getBondedDevices()
-                        showDevices = true
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    onClick = { udpEnabled = !udpEnabled },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                 ) {
-                    Text("Aggiorna", style = MaterialTheme.typography.labelSmall)
-                }
-                OutlinedButton(
-                    onClick = { showDevices = !showDevices },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        if (showDevices) "Nascondi" else "Mostra",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-
-            if (showDevices) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 76.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(bondedDevices, key = { it.address }) { device ->
-                        val title = "${device.name ?: "Dispositivo"} (${device.address})"
-                        OutlinedButton(
-                            onClick = { controller.connectToHost(device) },
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(title, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                        }
-                    }
+                    Text(if (udpEnabled) "ON" else "OFF", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
