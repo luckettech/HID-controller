@@ -509,4 +509,11 @@ private fun MappingEditorCard(
                         val next = AXIS_OPTIONS[(idx + 1) % AXIS_OPTIONS.size]
                         onChangeAxis(next)
                     },
-                    contentPadding = PaddingValues(hori
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(mapping.axisTarget)
+                }
+            }
+        }
+    }
+}
